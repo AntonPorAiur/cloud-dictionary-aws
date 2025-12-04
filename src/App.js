@@ -3,51 +3,96 @@ import axios from 'axios';
 import './App.css';
 
 const App = () => {
-  const [terms, setTerms] = useState([]);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filteredTerms, setFilteredTerms] = useState([]);
+  const [currentTerm, setCurrentTerm] = useState(null);
+  const [userGuess, setUserGuess] = useState('');
+  const [message, setMessage] = useState('');
+  const [attemptsLeft, setAttemptsLeft] = useState(0);
+  const [gameOver, setGameOver] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const apiUrl = 'https://ne7ht5lqj7.execute-api.us-east-1.amazonaws.com/dev'; // Replace with your API Gateway URL
+  // Updated API URL for the new Lambda function that returns a random term
+  const apiUrl = 'https://ne7ht5lqj7.execute-api.us-east-1.amazonaws.com/dev/guess-term';
 
-  const handleSearch = () => {
-    console.log('Fetching data from API...');
-    
-    // Construct the URL based on searchTerm
-    const url = searchTerm
-      ? `${apiUrl}/get-definition?term=${encodeURIComponent(searchTerm)}`
-      : `${apiUrl}/get-definition`; // Adjust for getting all terms if no searchTerm
-
+  const startGame = () => {
+    setIsLoading(true);
+    setMessage('');
     axios
-      .get(url)
+      .get(apiUrl)
       .then(response => {
         console.log('API Response:', response.data);
-        setTerms(response.data ? [response.data] : []);  // Assuming only one term returned
-        setFilteredTerms(response.data ? [response.data] : []);
+        setCurrentTerm(response.data);
+        setAttemptsLeft(3);
+        setGameOver(false);
+        setUserGuess('');
       })
       .catch(error => {
         console.error('Error fetching data:', error);
+        setMessage('Error al cargar una nueva palabra. Inténtalo de nuevo.');
+      })
+      .finally(() => {
+        setIsLoading(false);
       });
+  };
+
+  const handleGuess = (e) => {
+    e.preventDefault();
+    if (!userGuess.trim() || gameOver) return;
+
+    // Case-insensitive comparison
+    if (userGuess.toLowerCase() === currentTerm.term.toLowerCase()) {
+      setMessage(`¡Correcto! La palabra era "${currentTerm.term}".`);
+      setGameOver(true);
+    } else {
+      const newAttemptsLeft = attemptsLeft - 1;
+      setAttemptsLeft(newAttemptsLeft);
+      setUserGuess('');
+
+      if (newAttemptsLeft > 0) {
+        setMessage(`Incorrecto. Te quedan ${newAttemptsLeft} ${newAttemptsLeft > 1 ? 'intentos' : 'intento'}.`);
+      } else {
+        setMessage(`¡Se acabaron los intentos! La palabra era "${currentTerm.term}".`);
+        setGameOver(true);
+      }
+    }
   };
 
   return (
     <div className="App">
       <header className="App-header">
-        <h1>Cloud Dictionary</h1>
-        <input
-          type="text"
-          placeholder="Search for a term"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-        <button onClick={handleSearch}>Search</button> {/* Add Search button */}
+        <h1>Adivina la Palabra</h1>
+        <p>Adivina el término de la nube basado en su definición.</p>
       </header>
-      <div className="dictionary-container">
-        {filteredTerms.map((term) => (
-          <div key={term.term} className="card">
-            <h3>{term.term}</h3>
-            <p>{term.definition}</p>
+      <div className="game-container">
+        <button onClick={startGame} className="start-button" disabled={isLoading}>
+          {isLoading ? 'Cargando...' : 'Nuevo Juego'}
+        </button>
+
+        {currentTerm && !gameOver && (
+          <div className="card">
+            <h3>Definición</h3>
+            <p>{currentTerm.definition}</p>
+            <p className="attempts">Intentos restantes: {attemptsLeft}</p>
+            <form onSubmit={handleGuess}>
+              <input
+                type="text"
+                value={userGuess}
+                onChange={(e) => setUserGuess(e.target.value)}
+                placeholder="Escribe tu respuesta"
+                disabled={gameOver}
+                autoFocus
+              />
+              <button type="submit" disabled={gameOver || !userGuess.trim()}>
+                Adivinar
+              </button>
+            </form>
           </div>
-        ))}
+        )}
+
+        {message && (
+          <p className={`message ${gameOver && message.includes('Correcto') ? 'success' : gameOver ? 'error' : ''}`}>
+            {message}
+          </p>
+        )}
       </div>
     </div>
   );
